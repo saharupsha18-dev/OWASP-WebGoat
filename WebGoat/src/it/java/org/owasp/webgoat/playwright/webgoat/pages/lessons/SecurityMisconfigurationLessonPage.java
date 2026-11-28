@@ -44,7 +44,10 @@ public class SecurityMisconfigurationLessonPage extends LessonPage {
   public void triggerDebugLeak() {
     Page page = getPage();
     page.getByRole(AriaRole.BUTTON, new GetByRoleOptions().setName("Trigger debug error")).click();
-    page.waitForTimeout(500); // allow fetch to complete
+
+    page.waitForFunction(
+        "() => { const output = document.querySelector('#debug-output'); "
+            + "return output && !output.textContent.includes('Loading stack trace...'); }");
   }
 
   public String debugOutput() {
