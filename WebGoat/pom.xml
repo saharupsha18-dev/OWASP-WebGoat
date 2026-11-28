@@ -61,7 +61,6 @@
   </issueManagement>
 
   <properties>
-    <skipSurefireTests>false</skipSurefireTests>
     <!-- Shared properties with plugins and version numbers across submodules-->
     <asciidoctorj.version>3.0.1</asciidoctorj.version>
     <bootstrap.version>5.3.5</bootstrap.version>
@@ -97,6 +96,7 @@
     <!-- rest-assured is no longer managed by the Spring Boot 4 BOM; 6.x is built for the
          Groovy 5 that Spring Boot 4 ships (5.x targets Groovy 4 and fails at runtime). -->
     <rest-assured.version>6.0.0</rest-assured.version>
+    <skipSurefireTests>false</skipSurefireTests>
     <spotless-maven-plugin.version>3.7.0</spotless-maven-plugin.version>
     <waittimeForServerStart>120</waittimeForServerStart>
     <webdriver.version>6.3.4</webdriver.version>
@@ -461,7 +461,7 @@
       <url>https://repo.maven.apache.org/maven2</url>
     </pluginRepository>
   </pluginRepositories>
-    <build>
+  <build>
     <plugins>
       <plugin>
         <groupId>org.springframework.boot</groupId>
@@ -686,7 +686,7 @@
       </plugin>
     </plugins>
   </build>
-    <profiles>
+  <profiles>
     <profile>
       <!-- run with: mvn clean -Pcleanall
            Removes the runtime data directories (HSQLDB database + uploaded
