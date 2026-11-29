@@ -61,3 +61,7 @@ node_modules/
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+
+# Local security scan reports
+dependency-tree.txt
+reports/

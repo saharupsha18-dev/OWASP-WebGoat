@@ -11,6 +11,9 @@ pipeline {
         stage('Checkout') {
             steps {
                 checkout scm
+                dir('WebGoat') {
+                  sh 'mkdir -p reports'
+                }
             }
         }
 
@@ -18,8 +21,6 @@ pipeline {
             steps {
                 dir('WebGoat') {
                     sh '''
-                        mkdir -p reports
-
                         gitleaks detect \
                           --source . \
                           --no-git \
@@ -34,8 +35,6 @@ pipeline {
             steps {
                 dir('WebGoat') {
                     sh '''
-                        mkdir -p reports
-
                         /opt/checkov-venv/bin/checkov \
                           -d terraform \
                           --output json \
@@ -49,6 +48,26 @@ pipeline {
     	  steps {
             sh '/opt/semgrep-venv/bin/semgrep ci --subdir WebGoat'
           }
+        }
+
+        stage('Trivy SCA Scan') {
+            steps {
+                dir('WebGoat') {
+                    sh '''
+                        trivy fs \
+                          --scanners vuln \
+                          --format table \
+                          --output reports/trivy-report.txt \
+                          .
+
+                        trivy fs \
+                          --scanners vuln \
+                          --format json \
+                          --output reports/trivy-report.json \
+                          .
+                    '''
+                }
+            }
         }
 
         stage('Build') {
@@ -84,6 +103,20 @@ pipeline {
                 if (fileExists('WebGoat/reports/checkov-report.json')) {
                     archiveArtifacts(
                         artifacts: 'WebGoat/reports/checkov-report.json',
+                        allowEmptyArchive: true
+                    )
+                }
+
+                if (fileExists('WebGoat/reports/trivy-report.txt')) {
+                    archiveArtifacts(
+                        artifacts: 'WebGoat/reports/trivy-report.txt',
+                        allowEmptyArchive: true
+                    )
+                }
+
+                if (fileExists('WebGoat/reports/trivy-report.json')) {
+                    archiveArtifacts(
+                        artifacts: 'WebGoat/reports/trivy-report.json',
                         allowEmptyArchive: true
                     )
                 }
