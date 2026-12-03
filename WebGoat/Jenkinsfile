@@ -12,7 +12,7 @@ pipeline {
             steps {
                 checkout scm
                 dir('WebGoat') {
-                  sh 'mkdir -p reports'
+                    sh 'mkdir -p reports'
                 }
             }
         }
@@ -45,9 +45,9 @@ pipeline {
         }
 
         stage('Semgrep Scan') {
-    	  steps {
-            sh '/opt/semgrep-venv/bin/semgrep ci --subdir WebGoat'
-          }
+            steps {
+                sh '/opt/semgrep-venv/bin/semgrep ci --subdir WebGoat'
+            }
         }
 
         stage('Trivy SCA Scan') {
@@ -88,6 +88,20 @@ pipeline {
                 }
             }
         }
+
+        stage('ZAP DAST Scan') {
+            steps {
+                sh '''
+                    docker run --rm \
+                      --network dast-network \
+                      -v "jenkins_home:/zap/wrk" \
+                      zaproxy/zap-stable \
+                      zap-baseline.py \
+                      -t http://webgoat-dast:8082/WebGoat/ \
+                      -r "workspace/WebGoat pipeline/WebGoat/reports/zap-baseline-report.html"
+                '''
+            }
+        }
     }
 
     post {
@@ -117,6 +131,13 @@ pipeline {
                 if (fileExists('WebGoat/reports/trivy-report.json')) {
                     archiveArtifacts(
                         artifacts: 'WebGoat/reports/trivy-report.json',
+                        allowEmptyArchive: true
+                    )
+                }
+
+                if (fileExists('WebGoat/reports/zap-baseline-report.html')) {
+                    archiveArtifacts(
+                        artifacts: 'WebGoat/reports/zap-baseline-report.html',
                         allowEmptyArchive: true
                     )
                 }
