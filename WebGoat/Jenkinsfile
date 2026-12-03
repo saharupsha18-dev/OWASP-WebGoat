@@ -55,12 +55,14 @@ pipeline {
                 dir('WebGoat') {
                     sh '''
                         trivy fs \
+                          --timeout 10m \
                           --scanners vuln \
                           --format table \
                           --output reports/trivy-report.txt \
                           .
 
                         trivy fs \
+                          --timeout 10m \
                           --scanners vuln \
                           --format json \
                           --output reports/trivy-report.json \
