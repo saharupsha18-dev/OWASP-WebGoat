@@ -49,7 +49,11 @@ pipeline {
                 sh '/opt/semgrep-venv/bin/semgrep ci --subdir WebGoat'
             }
         }
-
+        stage('Trivy DB Freshness Check - Test') {
+            steps {
+                sh 'python3 WebGoat/scripts/check_trivy_db.py /var/jenkins_home/.cache/trivy/db/metadata.json'
+            }
+        }
         stage('Trivy SCA Scan') {
             steps {
                 dir('WebGoat') {
