@@ -3,6 +3,10 @@ import sys
 
 from datetime import datetime,timezone
 
+if len(sys.argv) < 2:
+    print("ERROR: Metadata file path is missing.")
+    sys.exit(2)
+
 metadata_file= sys.argv[1]
 
 try:
@@ -18,7 +22,8 @@ try:
     print(f"Database age: {age}")
 
     if age.total_seconds() >86400:
-        sys.exit(1)
+          sys.exit(1)
+    sys.exit(0)      
 
 except(OSError, KeyError, ValueError) :
-    sys.exit(1)
+    sys.exit(2)
