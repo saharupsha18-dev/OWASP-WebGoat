@@ -54,6 +54,11 @@ pipeline {
                 sh 'python3 WebGoat/scripts/check_trivy_db.py /var/jenkins_home/.cache/trivy/db/metadata.json'
             }
         }
+        stage("SBOM Generation") {
+          steps {
+            sh 'trivy fs --format cyclonedx --output WebGoat/reports/WebGoat-sbom.cdx.json WebGoat'
+          }
+        }
         stage('Trivy SCA Scan') {
             steps {
                 dir('WebGoat') {
