@@ -20,13 +20,20 @@ pipeline {
         stage('GitLeaks Scan') {
             steps {
                 dir('WebGoat') {
-                    sh '''
-                        gitleaks detect \
-                          --source . \
-                          --no-git \
-                          --report-format json \
-                          --report-path reports/gitleaks-report.json || true
-                    '''
+                    catchError (
+                        buildResult: 'UNSTABLE',
+                        stageResult: 'UNSTABLE',
+                        message: 'GitLeaks scan failed.Check the scan report.'
+                    )
+                    {
+                        sh '''
+                            gitleaks detect \
+                            --source . \
+                            --no-git \
+                            --report-format json \
+                            --report-path reports/gitleaks-report.json 
+                        '''
+                    }
                 }
             }
         }
@@ -34,12 +41,19 @@ pipeline {
         stage('Checkov Scan') {
             steps {
                 dir('WebGoat') {
-                    sh '''
-                        /opt/checkov-venv/bin/checkov \
-                          -d terraform \
-                          --output json \
-                          > reports/checkov-report.json || true
-                    '''
+                    catchError (
+                        buildResult: 'UNSTABLE',
+                        stageResult: 'UNSTABLE',
+                        message: 'Checkov scan failed.Check the scan report.'
+                    )
+                    {
+                        sh '''
+                            /opt/checkov-venv/bin/checkov \
+                            -d terraform \
+                            --output json \
+                            > reports/checkov-report.json
+                        '''
+                    }
                 }
             }
         }
@@ -51,13 +65,109 @@ pipeline {
         }
         stage('Trivy DB Freshness Check - Test') {
             steps {
-                sh 'python3 WebGoat/scripts/check_trivy_db.py /var/jenkins_home/.cache/trivy/db/metadata.json'
+                script {
+
+                    echo "Checking Trivy DB freshness..." 
+
+                    def dbStatus = sh(
+                        '''
+                        python3 WebGoat/scripts/check_trivy_db.py /var/jenkins_home/.cache/trivy/db/metadata.json
+                        ''' ,
+                        returnStatus: true
+                    )
+                    
+                    if (dbStatus == 0) {
+                        echo "DB is fresh."
+                    }
+                    else if (dbStatus ==1) {
+                        echo "DB is stale,Updating..."
+                        sh 'trivy image --download-db-only'
+
+                        echo "Checking DB freshness again..."
+
+                        sh 'python3 WebGoat/scripts/check_trivy_db.py /var/jenkins_home/.cache/trivy/db/metadata.json'
+                        echo "Trivy DB freshness verified."
+
+                    }    
+                    else {
+                        error("Trivy DB freshness check failed due to a script or metadata error.Exit code: ${dbStatus}")
+                    }
+                }  
             }
         }
         stage("SBOM Generation") {
           steps {
-            sh 'trivy fs --format cyclonedx --output WebGoat/reports/WebGoat-sbom.cdx.json WebGoat'
-          }
+            dir('WebGoat') {
+                sh 'mkdir -p reports'
+                catchError (
+                    buildResult: 'UNSTABLE',
+                    stageResult: 'UNSTABLE',
+                    message: 'SBOM generation failed.Check the scan report.'
+                ){
+                  sh '''
+                    trivy fs --format cyclonedx --output reports/WebGoat-sbom.cdx.json .
+
+                    if [ -s "reports/WebGoat-sbom.cdx.json" ]; then
+                        echo "SBOM generated successfully."
+                    else
+                        echo "SBOM generation failed."
+                        exit 1
+                    fi
+                   ''' 
+                 }
+            }
+          }  
+        }
+        stage("Trivy SBOM Vulnerability Scan"){
+            steps{
+                dir("WebGoat"){
+                    script {
+                        if (fileExists('reports/WebGoat-sbom.cdx.json')) {
+                            echo "SBOM found. Starting vulnerability scan."
+                            
+                            catchError(
+                                buildResult: 'UNSTABLE',
+                                stageResult: 'UNSTABLE',
+                                message: 'Trivy SBOM TXT scan failed.'
+                            ) {
+                                sh '''
+                                    trivy sbom --exit-code 1 reports/WebGoat-sbom.cdx.json \
+                                    --format table \
+                                    --output reports/trivy-sbom-vuln-report.txt 
+                                ''' 
+                            }  
+                            catchError(
+                                buildResult: 'UNSTABLE',
+                                stageResult: 'UNSTABLE',
+                                message: 'Trivy SBOM JSON scan failed.'
+                            ) {
+                                sh '''
+                                    trivy sbom --exit-code 1 reports/WebGoat-sbom.cdx.json \
+                                    --format json \
+                                    --output reports/trivy-sbom-vuln-report.json
+                                '''
+                            }
+                            if(fileExists('reports/trivy-sbom-vuln-report.txt')) {
+                                echo "Trivy SBOM vulnerability scan txt report generated successfully."
+                            }
+                            else {
+                                error("Failed to generate Trivy SBOM vulnerability scan txt report.")
+                            }
+
+                            if(fileExists('reports/trivy-sbom-vuln-report.json')) {
+                                echo "Trivy SBOM vulnerability scan json report generated successfully."
+                            }
+                            else {
+                                error("Failed to generate Trivy SBOM vulnerability scan json report.")
+                            }
+                        } 
+                        else {
+                            echo "WARNING: SBOM file is missing."
+                            unstable("SBOM was not generated.")
+                        }  
+                    }  
+                }
+            }
         }
         stage('Trivy SCA Scan') {
             steps {
@@ -122,16 +232,43 @@ pipeline {
                 if (fileExists('WebGoat/reports/gitleaks-report.json')) {
                     archiveArtifacts(
                         artifacts: 'WebGoat/reports/gitleaks-report.json',
-                        allowEmptyArchive: true
+                        allowEmptyArchive: false
                     )
+                }
+                else {
+                    echo "Warning: Gitleaks report was not generated."
                 }
 
                 if (fileExists('WebGoat/reports/checkov-report.json')) {
                     archiveArtifacts(
                         artifacts: 'WebGoat/reports/checkov-report.json',
+                        allowEmptyArchive: false
+                    )
+                }
+                else {
+                    echo "Warning: Checkov report was not generated."
+                }
+                
+                if (fileExists('WebGoat/reports/WebGoat-sbom.cdx.json')) {
+                    archiveArtifacts(
+                        artifacts: 'WebGoat/reports/WebGoat-sbom.cdx.json',
                         allowEmptyArchive: true
                     )
                 }
+
+                if (fileExists('WebGoat/reports/trivy-sbom-vuln-report.txt')) {
+                    archiveArtifacts(
+                        artifacts: 'WebGoat/reports/trivy-sbom-vuln-report.txt',
+                        allowEmptyArchive: true
+                    )
+                }
+                if (fileExists('WebGoat/reports/trivy-sbom-vuln-report.json')) {
+                    archiveArtifacts(
+                        artifacts: 'WebGoat/reports/trivy-sbom-vuln-report.json',
+                        allowEmptyArchive: true
+                    )
+                }
+
 
                 if (fileExists('WebGoat/reports/trivy-report.txt')) {
                     archiveArtifacts(
