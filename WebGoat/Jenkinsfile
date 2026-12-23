@@ -60,7 +60,9 @@ pipeline {
 
         stage('Semgrep Scan') {
             steps {
-                sh '/opt/semgrep-venv/bin/semgrep ci --subdir WebGoat'
+                dir('WebGoat') {
+                   sh '/opt/semgrep-venv/bin/semgrep ci --json --output reports/semgrep-report.json'
+                }
             }
         }
         stage('Trivy DB Freshness Check - Test') {
